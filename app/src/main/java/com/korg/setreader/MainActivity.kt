@@ -7,11 +7,37 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,11 +66,11 @@ fun KorgSetReaderApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var selectedFolderName by remember { mutableStateOf("Belum ada .SET dipilih") }
-    var isLoading by remember { mutableStateOf(false) }
-    var setContent by remember { mutableStateOf>>(emptyMap()) }
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var expandedItem by remember { mutableStateOf<KorgBankItem?>(null) }
+    var selectedFolderName: String by remember { mutableStateOf("Belum ada .SET dipilih") }
+    var isLoading: Boolean by remember { mutableStateOf(false) }
+    var setContent: Map<KorgCategory, List<KorgBankItem>> by remember { mutableStateOf(emptyMap()) }
+    var selectedTab: Int by remember { mutableIntStateOf(0) }
+    var expandedBankKey: String? by remember { mutableStateOf(null) }
 
     val categories = KorgCategory.entries
 
@@ -59,6 +85,7 @@ fun KorgSetReaderApp() {
                     KorgSetEngine.scanSetFolder(context, uri)
                 }
                 setContent = scanned
+                expandedBankKey = null
                 isLoading = false
             }
         }
@@ -102,7 +129,7 @@ fun KorgSetReaderApp() {
                 }
             } else {
                 val currentCategory = categories[selectedTab]
-                val itemsList = setContent[currentCategory] ?: emptyList()
+                val itemsList = setContent[currentCategory].orEmpty()
 
                 if (itemsList.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -110,13 +137,19 @@ fun KorgSetReaderApp() {
                     }
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                        items(itemsList) { item ->
+                        items(
+                            items = itemsList,
+                            key = { item: KorgBankItem -> "${item.category.name}_${item.fileName}" }
+                        ) { item: KorgBankItem ->
+                            val itemKey = "${item.category.name}_${item.fileName}"
+                            val isExpanded = expandedBankKey == itemKey
+
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
                                     .clickable {
-                                        expandedItem = if (expandedItem == item) null else item
+                                        expandedBankKey = if (isExpanded) null else itemKey
                                     }
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
@@ -139,11 +172,11 @@ fun KorgSetReaderApp() {
                                         style = MaterialTheme.typography.bodySmall
                                     )
 
-                                    if (expandedItem == item) {
+                                    if (isExpanded) {
                                         Spacer(modifier = Modifier.height(8.dp))
                                         HorizontalDivider()
                                         Spacer(modifier = Modifier.height(4.dp))
-                                        item.detectedNames.forEach { name ->
+                                        item.detectedNames.forEach { name: String ->
                                             Text("• $name", style = MaterialTheme.typography.bodyMedium)
                                         }
                                     }
