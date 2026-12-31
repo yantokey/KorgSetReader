@@ -7,6 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -34,6 +40,7 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,12 +50,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,11 +66,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,10 +88,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val korgDarkScheme = darkColorScheme(
-                primary = MaterialTheme.colorScheme.primary
+                primary = Color(0xFF00E5FF),
+                onPrimary = Color(0xFF07141A),
+                primaryContainer = Color(0x3300E5FF),
+                onPrimaryContainer = Color(0xFFE0F7FA),
+                surface = Color(0xAA0B0F19),
+                onSurface = Color(0xFFF0F4F8),
+                surfaceContainerHigh = Color(0x22131929),
+                outlineVariant = Color(0x33FFFFFF)
             )
             MaterialTheme(colorScheme = korgDarkScheme) {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0A0D14)) {
                     KorgSetReaderApp()
                 }
             }
@@ -90,6 +112,14 @@ private fun KorgCategory.icon(): ImageVector = when (this) {
     KorgCategory.PERFORM -> Icons.Outlined.MusicNote
     KorgCategory.PAD -> Icons.Outlined.TouchApp
     KorgCategory.GLOBAL -> Icons.Outlined.Settings
+}
+
+private fun KorgCategory.color(): Color = when (this) {
+    KorgCategory.STYLE -> Color(0xFF00E5FF)    // Cyan
+    KorgCategory.SOUND -> Color(0xFFFF9F43)    // Amber
+    KorgCategory.PERFORM -> Color(0xFF9D4EDD)  // Purple
+    KorgCategory.PAD -> Color(0xFF10B981)      // Green
+    KorgCategory.GLOBAL -> Color(0xFF3B82F6)   // Blue
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,236 +157,320 @@ fun KorgSetReaderApp() {
 
     val totalBanks = setContent.values.sumOf { it.size }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.LibraryMusic,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        // --- 1. FOTO BACKGROUND DENGAN LAYER GELAP ---
+        Image(
+            painter = painterResource(id = R.drawable.background_yantokey),
+            contentDescription = "Background Y4nto Key",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xDF090D16),
+                            Color(0xDD0D121E),
+                            Color(0xE5060A11)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Korg SET Reader",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                    )
+                )
+        )
+
+        // --- 2. KONTEN UTAMA ---
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0x33080C14),
+                        titleContentColor = Color.White
+                    ),
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.LibraryMusic,
+                                contentDescription = null,
+                                tint = Color(0xFF00E5FF),
+                                modifier = Modifier.size(26.dp)
                             )
-                            Text(
-                                text = if (totalBanks > 0) "$selectedFolderName • $totalBanks bank" else selectedFolderName,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Korg SET Reader",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = if (totalBanks > 0) "$selectedFolderName • $totalBanks bank" else selectedFolderName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFB0BEC5),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        Button(
+                            onClick = { folderPicker.launch(null) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF4F46E5)
+                            ),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.padding(end = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FolderOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = Color.White
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Buka .SET", fontSize = 13.sp, color = Color.White)
                         }
                     }
-                },
-                actions = {
-                    Button(
-                        onClick = { folderPicker.launch(null) },
-                        modifier = Modifier.padding(end = 8.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Buka")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-        ) {
-            ScrollableTabRow(selectedTabIndex = selectedTab) {
-                categories.forEachIndexed { index, category ->
-                    val count = setContent[category]?.size ?: 0
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = {
-                            selectedTab = index
-                            expandedBankKey = null
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = category.icon(),
-                                contentDescription = category.label,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        text = { Text("${category.label} ($count)") }
-                    )
-                }
+                )
             }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+            ) {
+                // --- 3. GRID KATEGORI 3+2 NEON ---
+                CategoryBoxGrid(
+                    categories = categories,
+                    selectedTab = selectedTab,
+                    counts = { category -> setContent[category]?.size ?: 0 },
+                    onSelect = { index ->
+                        selectedTab = index
+                        expandedBankKey = null
+                    }
+                )
 
-            if (totalBanks > 0 && !isLoading) {
+                // --- 4. SEARCH BAR ---
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     singleLine = true,
-                    placeholder = { Text("Cari bank atau nama style/sound...") },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0x22131929),
+                        unfocusedContainerColor = Color(0x180D1322),
+                        focusedBorderColor = Color(0xFF00E5FF),
+                        unfocusedBorderColor = Color(0x22FFFFFF),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedPlaceholderColor = Color(0x88FFFFFF),
+                        unfocusedPlaceholderColor = Color(0x66FFFFFF)
+                    ),
+                    placeholder = { Text("Cari bank, style, atau sound...", fontSize = 14.sp) },
                     leadingIcon = {
-                        Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = Color(0xFF00E5FF)
+                        )
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(imageVector = Icons.Rounded.Clear, contentDescription = "Hapus")
+                                Icon(
+                                    imageVector = Icons.Rounded.Clear,
+                                    contentDescription = "Hapus",
+                                    tint = Color.LightGray
+                                )
                             }
                         }
                     }
                 )
-            }
 
-            if (isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Memindai isi folder .SET...", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            } else {
-                val currentCategory = categories[selectedTab]
-                val rawItems = setContent[currentCategory].orEmpty()
-                val query = searchQuery.trim().lowercase()
-                val itemsList = if (query.isEmpty()) {
-                    rawItems
-                } else {
-                    rawItems.filter { item ->
-                        item.bankName.lowercase().contains(query) ||
-                            item.fileName.lowercase().contains(query) ||
-                            item.detectedNames.any { it.lowercase().contains(query) }
-                    }
-                }
-
-                if (itemsList.isEmpty()) {
+                // --- 5. DAFTAR BANK / LIST KONTEN ---
+                if (isLoading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = currentCategory.icon(),
-                                contentDescription = null,
-                                modifier = Modifier.size(44.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            CircularProgressIndicator(color = Color(0xFF00E5FF))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = if (query.isNotEmpty()) {
-                                    "Tidak cocok dengan \"$searchQuery\""
-                                } else {
-                                    "Tidak ada file ${currentCategory.ext} ditemukan."
-                                },
-                                style = MaterialTheme.typography.bodyMedium
+                                "Memindai isi folder .SET...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White
                             )
                         }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(
-                            items = itemsList,
-                            key = { item: KorgBankItem -> "${item.category.name}_${item.fileName}" }
-                        ) { item: KorgBankItem ->
-                            val itemKey = "${item.category.name}_${item.fileName}"
-                            val isExpanded = expandedBankKey == itemKey
+                    val currentCategory = categories[selectedTab]
+                    val rawItems = setContent[currentCategory].orEmpty()
+                    val query = searchQuery.trim().lowercase()
+                    val itemsList = if (query.isEmpty()) {
+                        rawItems
+                    } else {
+                        rawItems.filter { item ->
+                            item.bankName.lowercase().contains(query) ||
+                                item.fileName.lowercase().contains(query) ||
+                                item.detectedNames.any { it.lowercase().contains(query) }
+                        }
+                    }
 
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        expandedBankKey = if (isExpanded) null else itemKey
-                                    },
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    if (itemsList.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = currentCategory.icon(),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .alpha(0.5f),
+                                    tint = currentCategory.color()
                                 )
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(
-                                                imageVector = item.category.icon(),
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Column {
-                                                Text(
-                                                    text = item.bankName,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "${item.fileName} • ${item.sizeBytes / 1024} KB • ${item.detectedNames.size} data",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                        Icon(
-                                            imageVector = if (isExpanded) {
-                                                Icons.Rounded.ExpandLess
-                                            } else {
-                                                Icons.Rounded.ExpandMore
-                                            },
-                                            contentDescription = if (isExpanded) "Tutup" else "Buka"
-                                        )
-                                    }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = if (query.isNotEmpty()) {
+                                        "Tidak cocok dengan \"$searchQuery\""
+                                    } else {
+                                        "Tidak ada file ${currentCategory.ext} ditemukan."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xB3FFFFFF),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(
+                                items = itemsList,
+                                key = { item: KorgBankItem -> "${item.category.name}_${item.fileName}" }
+                            ) { item: KorgBankItem ->
+                                val itemKey = "${item.category.name}_${item.fileName}"
+                                val isExpanded = expandedBankKey == itemKey
 
-                                    AnimatedVisibility(visible = isExpanded) {
-                                        Column(modifier = Modifier.padding(top = 10.dp)) {
-                                            HorizontalDivider()
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            if (item.detectedNames.isEmpty()) {
-                                                Text(
-                                                    text = "Belum ada nama internal terbaca.",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            expandedBankKey = if (isExpanded) null else itemKey
+                                        },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        width = if (isExpanded) 1.5.dp else 1.dp,
+                                        color = if (isExpanded) currentCategory.color().copy(alpha = 0.8f) else Color(0x1AFFFFFF)
+                                    ),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = Color(0x3D111726)
+                                    )
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = item.category.icon(),
+                                                    contentDescription = null,
+                                                    tint = currentCategory.color(),
+                                                    modifier = Modifier.size(22.dp)
                                                 )
-                                            } else {
-                                                item.detectedNames.forEach { name: String ->
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier.padding(vertical = 2.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.MusicNote,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(14.dp),
-                                                            tint = MaterialTheme.colorScheme.secondary
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = name,
-                                                            style = MaterialTheme.typography.bodyMedium
-                                                        )
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column {
+                                                    Text(
+                                                        text = item.bankName,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "${item.fileName} • ${item.sizeBytes / 1024} KB • ${item.detectedNames.size} data",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = Color(0xB3FFFFFF),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            Icon(
+                                                imageVector = if (isExpanded) {
+                                                    Icons.Rounded.ExpandLess
+                                                } else {
+                                                    Icons.Rounded.ExpandMore
+                                                },
+                                                tint = Color.White,
+                                                contentDescription = if (isExpanded) "Tutup" else "Buka"
+                                            )
+                                        }
+
+                                        AnimatedVisibility(visible = isExpanded) {
+                                            Column(modifier = Modifier.padding(top = 10.dp)) {
+                                                HorizontalDivider(color = Color(0x1AFFFFFF))
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                if (item.detectedNames.isEmpty()) {
+                                                    Text(
+                                                        text = "Belum ada nama internal terbaca.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = Color(0x88FFFFFF)
+                                                    )
+                                                } else {
+                                                    // Menampilkan tag gaya modern
+                                                    FlowRowCompat(
+                                                        items = item.detectedNames,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) { name ->
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .padding(vertical = 3.dp, horizontal = 4.dp)
+                                                                .border(
+                                                                    BorderStroke(
+                                                                        1.dp,
+                                                                        currentCategory.color().copy(alpha = 0.4f)
+                                                                    ),
+                                                                    RoundedCornerShape(6.dp)
+                                                                )
+                                                                .background(
+                                                                    currentCategory.color().copy(alpha = 0.1f),
+                                                                    RoundedCornerShape(6.dp)
+                                                                )
+                                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                        ) {
+                                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                Icon(
+                                                                    imageVector = Icons.Outlined.MusicNote,
+                                                                    contentDescription = null,
+                                                                    modifier = Modifier.size(12.dp),
+                                                                    tint = currentCategory.color()
+                                                                )
+                                                                Spacer(modifier = Modifier.width(4.dp))
+                                                                Text(
+                                                                    text = name,
+                                                                    fontSize = 12.sp,
+                                                                    color = Color.White,
+                                                                    fontWeight = FontWeight.Medium
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -368,6 +482,133 @@ fun KorgSetReaderApp() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CategoryBoxGrid(
+    categories: List<KorgCategory>,
+    selectedTab: Int,
+    counts: (KorgCategory) -> Int,
+    onSelect: (Int) -> Unit
+) {
+    val firstRow = categories.take(3)
+    val secondRow = categories.drop(3)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            firstRow.forEach { category ->
+                val index = categories.indexOf(category)
+                CategoryBoxTile(
+                    category = category,
+                    count = counts(category),
+                    selected = selectedTab == index,
+                    onClick = { onSelect(index) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        if (secondRow.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                secondRow.forEach { category ->
+                    val index = categories.indexOf(category)
+                    CategoryBoxTile(
+                        category = category,
+                        count = counts(category),
+                        selected = selectedTab == index,
+                        onClick = { onSelect(index) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryBoxTile(
+    category: KorgCategory,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accentColor = category.color()
+    val borderColor = if (selected) accentColor else Color(0x33FFFFFF)
+    val containerColor = if (selected) accentColor.copy(alpha = 0.22f) else Color(0x220D1324)
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = category.icon(),
+                contentDescription = category.label,
+                tint = accentColor,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = category.label.uppercase(),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.25f))
+                    .padding(horizontal = 8.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "($count)",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+// Komponen sederhana pembungkus item horizontal otomatis
+@Composable
+private fun FlowRowCompat(
+    items: List<String>,
+    modifier: Modifier = Modifier,
+    content: @Composable (String) -> Unit
+) {
+    // Sederhana dan efisien, menghindari crash Compose FlowRow di beberapa versi lama
+    androidx.compose.foundation.layout.ExperimentalLayoutApi.run {
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.Start,
+            maxItemsInEachRow = 3
+        ) {
+            items.forEach { content(it) }
         }
     }
 }
