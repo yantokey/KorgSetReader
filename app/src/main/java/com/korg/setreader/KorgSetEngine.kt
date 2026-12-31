@@ -28,6 +28,24 @@ data class KorgProgramSlot(
         }
 }
 
+data class KorgStyleTrack(
+    val trackLabel: String, // DRUM, PERC, BASS, ACC1..ACC5
+    val soundName: String?,
+    val bankSource: String?,
+    val msb: Int?,
+    val lsb: Int?,
+    val pc: Int?,
+    val volume: Int? = null
+) {
+    val pcCode: String
+        get() {
+            val m = msb?.coerceIn(0, 127)?.toString()?.padStart(3, '0') ?: "---"
+            val l = lsb?.coerceIn(0, 127)?.toString()?.padStart(3, '0') ?: "---"
+            val p = pc?.coerceIn(0, 127)?.toString()?.padStart(3, '0') ?: "---"
+            return "$m.$l.$p"
+        }
+}
+
 data class KorgBankItem(
     val category: KorgCategory,
     val bankName: String,
@@ -35,10 +53,15 @@ data class KorgBankItem(
     val uri: Uri,
     val sizeBytes: Long,
     val detectedNames: List<String>,
-    val programSlots: List<KorgProgramSlot> = emptyList()
+    val programSlots: List<KorgProgramSlot> = emptyList(),
+    val tracks: List<KorgStyleTrack> = emptyList()
 )
 
 object KorgSetEngine {
+    private val styleTrackLabels = listOf(
+        "DRUM", "PERC", "BASS", "ACC1", "ACC2", "ACC3", "ACC4", "ACC5"
+    )
+
     fun scanSetFolder(context: Context, rootUri: Uri): Map<KorgCategory, List<KorgBankItem>> {
         val result = mutableMapOf<KorgCategory, MutableList<KorgBankItem>>()
         KorgCategory.entries.forEach { result[it] = mutableListOf() }
@@ -56,6 +79,11 @@ object KorgSetEngine {
                 if (file.isFile && (file.name?.uppercase()?.endsWith(category.ext) == true)) {
                     val parsedNames = extractInternalNames(context, file.uri)
                     val slots = buildSlotPreview(category, parsedNames)
+                    val styleTracks = if (category == KorgCategory.STYLE) {
+                        buildStyleTrackPreview(file.name ?: "", parsedNames)
+                    } else {
+                        emptyList()
+                    }
                     result[category]?.add(
                         KorgBankItem(
                             category = category,
@@ -64,13 +92,35 @@ object KorgSetEngine {
                             uri = file.uri,
                             sizeBytes = file.length(),
                             detectedNames = parsedNames,
-                            programSlots = slots
+                            programSlots = slots,
+                            tracks = styleTracks
                         )
                     )
                 }
             }
         }
         return result
+    }
+
+    private fun buildStyleTrackPreview(
+        fileName: String,
+        names: List<String>
+    ): List<KorgStyleTrack> {
+        val candidates = names.filter { candidate ->
+            val clean = candidate.trim()
+            clean.length in 3..28 && !clean.equals(fileName.substringBeforeLast("."), ignoreCase = true)
+        }
+        return styleTrackLabels.mapIndexed { index, label ->
+            KorgStyleTrack(
+                trackLabel = label,
+                soundName = candidates.getOrNull(index),
+                bankSource = null,
+                msb = null,
+                lsb = null,
+                pc = null,
+                volume = null
+            )
+        }
     }
 
     private fun buildSlotPreview(
