@@ -1,4 +1,6 @@
 package com.korg.setreader
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 
 import android.net.Uri
 import android.os.Bundle
@@ -597,18 +599,20 @@ private fun CategoryBoxTile(
 // Komponen sederhana pembungkus item horizontal otomatis
 @Composable
 private fun FlowRowCompat(
+    @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FlowRowCompat(
     items: List<String>,
     modifier: Modifier = Modifier,
     content: @Composable (String) -> Unit
 ) {
-    // Sederhana dan efisien, menghindari crash Compose FlowRow di beberapa versi lama
-    androidx.compose.foundation.layout.ExperimentalLayoutApi.run {
-        androidx.compose.foundation.layout.FlowRow(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.Start,
-            maxItemsInEachRow = 3
-        ) {
-            items.forEach { content(it) }
-        }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Start,
+        maxItemsInEachRow = 3
+    ) {
+        items.forEach { content(it) }
     }
 }
+
+
