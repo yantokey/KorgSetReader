@@ -1,6 +1,4 @@
 package com.korg.setreader
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 
 import android.net.Uri
 import android.os.Bundle
@@ -117,11 +115,11 @@ private fun KorgCategory.icon(): ImageVector = when (this) {
 }
 
 private fun KorgCategory.color(): Color = when (this) {
-    KorgCategory.STYLE -> Color(0xFF00E5FF)    // Cyan
-    KorgCategory.SOUND -> Color(0xFFFF9F43)    // Amber
-    KorgCategory.PERFORM -> Color(0xFF9D4EDD)  // Purple
-    KorgCategory.PAD -> Color(0xFF10B981)      // Green
-    KorgCategory.GLOBAL -> Color(0xFF3B82F6)   // Blue
+    KorgCategory.STYLE -> Color(0xFF00E5FF)
+    KorgCategory.SOUND -> Color(0xFFFF9F43)
+    KorgCategory.PERFORM -> Color(0xFF9D4EDD)
+    KorgCategory.PAD -> Color(0xFF10B981)
+    KorgCategory.GLOBAL -> Color(0xFF3B82F6)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,7 +158,6 @@ fun KorgSetReaderApp() {
     val totalBanks = setContent.values.sumOf { it.size }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // --- 1. FOTO BACKGROUND DENGAN LAYER GELAP ---
         Image(
             painter = painterResource(id = R.drawable.background_yantokey),
             contentDescription = "Background Y4nto Key",
@@ -181,7 +178,6 @@ fun KorgSetReaderApp() {
                 )
         )
 
-        // --- 2. KONTEN UTAMA ---
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
@@ -244,7 +240,6 @@ fun KorgSetReaderApp() {
                     .padding(padding)
                     .fillMaxSize()
             ) {
-                // --- 3. GRID KATEGORI 3+2 NEON ---
                 CategoryBoxGrid(
                     categories = categories,
                     selectedTab = selectedTab,
@@ -255,7 +250,6 @@ fun KorgSetReaderApp() {
                     }
                 )
 
-                // --- 4. SEARCH BAR ---
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -295,7 +289,6 @@ fun KorgSetReaderApp() {
                     }
                 )
 
-                // --- 5. DAFTAR BANK / LIST KONTEN ---
                 if (isLoading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -436,41 +429,42 @@ fun KorgSetReaderApp() {
                                                         color = Color(0x88FFFFFF)
                                                     )
                                                 } else {
-                                                    // Menampilkan tag gaya modern
-                                                    FlowRowCompat(
-                                                        items = item.detectedNames,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) { name ->
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .padding(vertical = 3.dp, horizontal = 4.dp)
-                                                                .border(
-                                                                    BorderStroke(
-                                                                        1.dp,
-                                                                        currentCategory.color().copy(alpha = 0.4f)
-                                                                    ),
-                                                                    RoundedCornerShape(6.dp)
-                                                                )
-                                                                .background(
-                                                                    currentCategory.color().copy(alpha = 0.1f),
-                                                                    RoundedCornerShape(6.dp)
-                                                                )
-                                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                        ) {
-                                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                                Icon(
-                                                                    imageVector = Icons.Outlined.MusicNote,
-                                                                    contentDescription = null,
-                                                                    modifier = Modifier.size(12.dp),
-                                                                    tint = currentCategory.color()
-                                                                )
-                                                                Spacer(modifier = Modifier.width(4.dp))
-                                                                Text(
-                                                                    text = name,
-                                                                    fontSize = 12.sp,
-                                                                    color = Color.White,
-                                                                    fontWeight = FontWeight.Medium
-                                                                )
+                                                    Column(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        item.detectedNames.forEach { name: String ->
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .border(
+                                                                        BorderStroke(
+                                                                            1.dp,
+                                                                            currentCategory.color().copy(alpha = 0.4f)
+                                                                        ),
+                                                                        RoundedCornerShape(6.dp)
+                                                                    )
+                                                                    .background(
+                                                                        currentCategory.color().copy(alpha = 0.1f),
+                                                                        RoundedCornerShape(6.dp)
+                                                                    )
+                                                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                                            ) {
+                                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                    Icon(
+                                                                        imageVector = Icons.Outlined.MusicNote,
+                                                                        contentDescription = null,
+                                                                        modifier = Modifier.size(12.dp),
+                                                                        tint = currentCategory.color()
+                                                                    )
+                                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                                    Text(
+                                                                        text = name,
+                                                                        fontSize = 12.sp,
+                                                                        color = Color.White,
+                                                                        fontWeight = FontWeight.Medium
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -595,24 +589,3 @@ private fun CategoryBoxTile(
         }
     }
 }
-
-// Komponen sederhana pembungkus item horizontal otomatis
-@Composable
-private fun FlowRowCompat(
-    @OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FlowRowCompat(
-    items: List<String>,
-    modifier: Modifier = Modifier,
-    content: @Composable (String) -> Unit
-) {
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.Start,
-        maxItemsInEachRow = 3
-    ) {
-        items.forEach { content(it) }
-    }
-}
-
-
