@@ -1,7 +1,16 @@
 package com.korg.setreader
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -12,6 +21,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +36,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
@@ -45,10 +59,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -58,6 +75,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +100,14 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private const val PREFS_NAME = "korg_set_reader_prefs"
+private const val KEY_RECENT_URIS = "recent_set_uris"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -122,6 +148,93 @@ private fun KorgCategory.color(): Color = when (this) {
     KorgCategory.GLOBAL -> Color(0xFF3B82F6)
 }
 
+private fun copyToClipboard(context: Context, label: String, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "Disalin ke clipboard", Toast.LENGTH_SHORT).show()
+}
+
+private fun saveRecentUri(context: Context, uriString: String) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val current = prefs.getString(KEY_RECENT_URIS, "")
+        .orEmpty()
+        .split("|")
+        .filter { it.isNotBlank() && it != uriString }
+    val updated = (listOf(uriString) + current).take(5)
+    prefs.edit().putString(KEY_RECENT_URIS, updated.joinToString("|")).apply()
+}
+
+private fun loadRecentUris(context: Context): List<String> {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getString(KEY_RECENT_URIS, "")
+        .orEmpty()
+        .split("|")
+        .filter { it.isNotBlank() }
+}
+
+private fun buildSetReport(
+    folderName: String,
+    content: Map<KorgCategory, List<KorgBankItem>>
+): String = buildString {
+    appendLine("KORG SET READER REPORT")
+    appendLine("Folder: $folderName")
+    val totalBanks = content.values.sumOf { it.size }
+    appendLine("Total Bank: $totalBanks")
+    appendLine("========================================")
+    KorgCategory.entries.forEach { category ->
+        val banks = content[category].orEmpty()
+        appendLine()
+        appendLine("[${category.label.uppercase()} (${banks.size})]")
+        banks.forEach { bank ->
+            appendLine("- ${bank.bankName} (${bank.fileName}, ${bank.sizeBytes / 1024} KB)")
+            if (bank.programSlots.isNotEmpty()) {
+                val slotSummary = bank.programSlots.joinToString(", ") {
+                    "${it.name ?: "- - -"} [${it.pcCode}]"
+                }
+                appendLine("  Slots: $slotSummary")
+            } else if (bank.detectedNames.isNotEmpty()) {
+                appendLine("  Items: ${bank.detectedNames.joinToString(", ")}")
+            }
+        }
+    }
+}
+
+private fun exportReportToDownloads(
+    context: Context,
+    folderName: String,
+    reportText: String
+): String? {
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val safeFolder = folderName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    val fileName = "KorgSET_${safeFolder}_$stamp.txt"
+
+    return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+            resolver.openOutputStream(uri)?.use { out ->
+                out.write(reportText.toByteArray(Charsets.UTF_8))
+            }
+            "Downloads/$fileName"
+        } else {
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!dir.exists()) dir.mkdirs()
+            val outFile = File(dir, fileName)
+            FileOutputStream(outFile).use { out ->
+                out.write(reportText.toByteArray(Charsets.UTF_8))
+            }
+            outFile.absolutePath
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KorgSetReaderApp() {
@@ -134,28 +247,50 @@ fun KorgSetReaderApp() {
     var selectedTab: Int by remember { mutableIntStateOf(0) }
     var expandedBankKey: String? by remember { mutableStateOf(null) }
     var searchQuery: String by remember { mutableStateOf("") }
+    var onlyEmptyNames: Boolean by remember { mutableStateOf(false) }
+    var recentUris: List<String> by remember { mutableStateOf(emptyList()) }
 
     val categories = KorgCategory.entries
+
+    fun scanUri(uri: Uri) {
+        val label = uri.lastPathSegment?.substringAfterLast("/") ?: "Folder .SET"
+        selectedFolderName = label
+        isLoading = true
+        scope.launch {
+            val scanned = withContext(Dispatchers.IO) {
+                KorgSetEngine.scanSetFolder(context, uri)
+            }
+            setContent = scanned
+            expandedBankKey = null
+            searchQuery = ""
+            onlyEmptyNames = false
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        recentUris = loadRecentUris(context)
+    }
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
         if (uri != null) {
-            selectedFolderName = uri.lastPathSegment?.substringAfterLast("/") ?: "Folder .SET"
-            isLoading = true
-            scope.launch {
-                val scanned = withContext(Dispatchers.IO) {
-                    KorgSetEngine.scanSetFolder(context, uri)
-                }
-                setContent = scanned
-                expandedBankKey = null
-                searchQuery = ""
-                isLoading = false
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
             }
+            saveRecentUri(context, uri.toString())
+            recentUris = loadRecentUris(context)
+            scanUri(uri)
         }
     }
 
     val totalBanks = setContent.values.sumOf { it.size }
+    val emptyNameBanks = setContent.values.flatten().count { it.detectedNames.isEmpty() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Image(
@@ -213,6 +348,30 @@ fun KorgSetReaderApp() {
                         }
                     },
                     actions = {
+                        if (totalBanks > 0) {
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        val report = buildSetReport(selectedFolderName, setContent)
+                                        val saved = withContext(Dispatchers.IO) {
+                                            exportReportToDownloads(context, selectedFolderName, report)
+                                        }
+                                        val msg = if (saved != null) {
+                                            "Tersimpan di $saved"
+                                        } else {
+                                            "Gagal mengekspor laporan"
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Download,
+                                    contentDescription = "Ekspor TXT",
+                                    tint = Color(0xFF00E5FF)
+                                )
+                            }
+                        }
                         Button(
                             onClick = { folderPicker.launch(null) },
                             colors = ButtonDefaults.buttonColors(
@@ -249,6 +408,42 @@ fun KorgSetReaderApp() {
                         expandedBankKey = null
                     }
                 )
+
+                if (recentUris.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = null,
+                            tint = Color(0xFFB0BEC5),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        recentUris.forEach { rawUri ->
+                            val parsed = Uri.parse(rawUri)
+                            val shortLabel = parsed.lastPathSegment?.substringAfterLast("/") ?: "SET"
+                            OutlinedButton(
+                                onClick = { scanUri(parsed) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                border = BorderStroke(1.dp, Color(0x3300E5FF)),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text(
+                                    text = shortLabel,
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFE0F7FA),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = searchQuery,
@@ -289,6 +484,52 @@ fun KorgSetReaderApp() {
                     }
                 )
 
+                if (totalBanks > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = onlyEmptyNames,
+                            onClick = { onlyEmptyNames = !onlyEmptyNames },
+                            label = {
+                                Text(
+                                    text = "Tanpa nama ($emptyNameBanks)",
+                                    fontSize = 11.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0x33FF9F43),
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val currentCat = categories[selectedTab]
+                                val text = buildSetReport(
+                                    "$selectedFolderName - ${currentCat.label}",
+                                    mapOf(currentCat to setContent[currentCat].orEmpty())
+                                )
+                                copyToClipboard(context, "Korg SET Category", text)
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            border = BorderStroke(1.dp, Color(0x33FFFFFF))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = Color(0xFF00E5FF)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Salin Tab", fontSize = 11.sp, color = Color.White)
+                        }
+                    }
+                }
+
                 if (isLoading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -305,14 +546,13 @@ fun KorgSetReaderApp() {
                     val currentCategory = categories[selectedTab]
                     val rawItems = setContent[currentCategory].orEmpty()
                     val query = searchQuery.trim().lowercase()
-                    val itemsList = if (query.isEmpty()) {
-                        rawItems
-                    } else {
-                        rawItems.filter { item ->
+                    val itemsList = rawItems.filter { item ->
+                        val matchesQuery = query.isEmpty() ||
                             item.bankName.lowercase().contains(query) ||
-                                item.fileName.lowercase().contains(query) ||
-                                item.detectedNames.any { it.lowercase().contains(query) }
-                        }
+                            item.fileName.lowercase().contains(query) ||
+                            item.detectedNames.any { it.lowercase().contains(query) }
+                        val matchesEmpty = !onlyEmptyNames || item.detectedNames.isEmpty()
+                        matchesQuery && matchesEmpty
                     }
 
                     if (itemsList.isEmpty()) {
@@ -407,6 +647,30 @@ fun KorgSetReaderApp() {
                                                     )
                                                 }
                                             }
+                                            IconButton(
+                                                onClick = {
+                                                    val bankText = buildString {
+                                                        appendLine("${item.bankName} (${item.fileName})")
+                                                        if (item.programSlots.isNotEmpty()) {
+                                                            appendLine(
+                                                                item.programSlots.joinToString("\n") {
+                                                                    "${it.name ?: "- - -"} [${it.pcCode}]"
+                                                                }
+                                                            )
+                                                        } else if (item.detectedNames.isNotEmpty()) {
+                                                            appendLine(item.detectedNames.joinToString("\n"))
+                                                        }
+                                                    }
+                                                    copyToClipboard(context, item.bankName, bankText)
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.ContentCopy,
+                                                    contentDescription = "Salin bank",
+                                                    tint = Color(0xFFB0BEC5),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                             Icon(
                                                 imageVector = if (isExpanded) {
                                                     Icons.Rounded.ExpandLess
@@ -422,52 +686,59 @@ fun KorgSetReaderApp() {
                                             Column(modifier = Modifier.padding(top = 10.dp)) {
                                                 HorizontalDivider(color = Color(0x1AFFFFFF))
                                                 Spacer(modifier = Modifier.height(8.dp))
-                                                if (item.detectedNames.isEmpty()) {
+                                                if (item.programSlots.isNotEmpty()) {
+                                                    var showPcGrid by remember(itemKey) { mutableStateOf(true) }
+
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(bottom = 8.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        FilterChip(
+                                                            selected = showPcGrid,
+                                                            onClick = { showPcGrid = true },
+                                                            label = { Text("Grid PC", fontSize = 11.sp) }
+                                                        )
+                                                        FilterChip(
+                                                            selected = !showPcGrid,
+                                                            onClick = { showPcGrid = false },
+                                                            label = { Text("Daftar Nama", fontSize = 11.sp) }
+                                                        )
+                                                    }
+
+                                                    if (showPcGrid) {
+                                                        ProgramChangeGrid(
+                                                            slots = item.programSlots,
+                                                            accentColor = currentCategory.color(),
+                                                            onSlotClick = { slot ->
+                                                                val label = slot.name ?: "- - -"
+                                                                copyToClipboard(context, "PC", "$label (${slot.pcCode})")
+                                                            }
+                                                        )
+                                                    } else {
+                                                        DetectedNamesList(
+                                                            names = item.detectedNames,
+                                                            accentColor = currentCategory.color(),
+                                                            onNameClick = { name ->
+                                                                copyToClipboard(context, "Item", name)
+                                                            }
+                                                        )
+                                                    }
+                                                } else if (item.detectedNames.isEmpty()) {
                                                     Text(
                                                         text = "Belum ada nama internal terbaca.",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = Color(0x88FFFFFF)
                                                     )
                                                 } else {
-                                                    Column(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        item.detectedNames.forEach { name: String ->
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .border(
-                                                                        BorderStroke(
-                                                                            1.dp,
-                                                                            currentCategory.color().copy(alpha = 0.4f)
-                                                                        ),
-                                                                        RoundedCornerShape(6.dp)
-                                                                    )
-                                                                    .background(
-                                                                        currentCategory.color().copy(alpha = 0.1f),
-                                                                        RoundedCornerShape(6.dp)
-                                                                    )
-                                                                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                                                            ) {
-                                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                                    Icon(
-                                                                        imageVector = Icons.Outlined.MusicNote,
-                                                                        contentDescription = null,
-                                                                        modifier = Modifier.size(12.dp),
-                                                                        tint = currentCategory.color()
-                                                                    )
-                                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                                    Text(
-                                                                        text = name,
-                                                                        fontSize = 12.sp,
-                                                                        color = Color.White,
-                                                                        fontWeight = FontWeight.Medium
-                                                                    )
-                                                                }
-                                                            }
+                                                    DetectedNamesList(
+                                                        names = item.detectedNames,
+                                                        accentColor = currentCategory.color(),
+                                                        onNameClick = { name ->
+                                                            copyToClipboard(context, "Item", name)
                                                         }
-                                                    }
+                                                    )
                                                 }
                                             }
                                         }
@@ -476,6 +747,112 @@ fun KorgSetReaderApp() {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetectedNamesList(
+    names: List<String>,
+    accentColor: Color,
+    onNameClick: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        names.forEach { name: String ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onNameClick(name) }
+                    .border(
+                        BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .background(
+                        accentColor.copy(alpha = 0.1f),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.MusicNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                        tint = accentColor
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = name,
+                        fontSize = 12.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgramChangeGrid(
+    slots: List<KorgProgramSlot>,
+    accentColor: Color,
+    onSlotClick: (KorgProgramSlot) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        slots.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                pair.forEach { slot ->
+                    val isEmpty = slot.name.isNullOrBlank()
+                    Surface(
+                        onClick = { onSlotClick(slot) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(74.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isEmpty) Color(0x445A1818) else Color(0xAA8E1B1B),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isEmpty) Color(0x33FF8A80) else accentColor.copy(alpha = 0.65f)
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = if (isEmpty) "- - -" else slot.name.uppercase(),
+                                color = if (isEmpty) Color(0xB3FFFFFF) else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                            Text(
+                                text = slot.pcCode,
+                                color = Color(0xFFFFEBEE),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                            )
+                        }
+                    }
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
