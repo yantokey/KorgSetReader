@@ -12,13 +12,30 @@ enum class KorgCategory(val label: String, val folderPrefix: String, val ext: St
     GLOBAL("Global", "GLOBAL", ".GBL")
 }
 
+data class KorgProgramSlot(
+    val slotIndex: Int,
+    val name: String?,
+    val msb: Int?,
+    val lsb: Int?,
+    val pc: Int
+) {
+    val pcCode: String
+        get() {
+            val m = msb?.coerceIn(0, 127)?.toString()?.padStart(3, '0') ?: "---"
+            val l = lsb?.coerceIn(0, 127)?.toString()?.padStart(3, '0') ?: "---"
+            val p = pc.coerceIn(0, 127).toString().padStart(3, '0')
+            return "$m.$l.$p"
+        }
+}
+
 data class KorgBankItem(
     val category: KorgCategory,
     val bankName: String,
     val fileName: String,
     val uri: Uri,
     val sizeBytes: Long,
-    val detectedNames: List<String>
+    val detectedNames: List<String>,
+    val programSlots: List<KorgProgramSlot> = emptyList()
 )
 
 object KorgSetEngine {
@@ -38,6 +55,7 @@ object KorgSetEngine {
             for (file in subFolder.listFiles()) {
                 if (file.isFile && (file.name?.uppercase()?.endsWith(category.ext) == true)) {
                     val parsedNames = extractInternalNames(context, file.uri)
+                    val slots = buildSlotPreview(category, parsedNames)
                     result[category]?.add(
                         KorgBankItem(
                             category = category,
@@ -45,13 +63,33 @@ object KorgSetEngine {
                             fileName = file.name ?: "",
                             uri = file.uri,
                             sizeBytes = file.length(),
-                            detectedNames = parsedNames
+                            detectedNames = parsedNames,
+                            programSlots = slots
                         )
                     )
                 }
             }
         }
         return result
+    }
+
+    private fun buildSlotPreview(
+        category: KorgCategory,
+        names: List<String>
+    ): List<KorgProgramSlot> {
+        if (category != KorgCategory.SOUND && category != KorgCategory.PERFORM) {
+            return emptyList()
+        }
+        val targetCount = maxOf(8, ((names.size + 1) / 2) * 2).coerceAtMost(32)
+        return (0 until targetCount).map { idx ->
+            KorgProgramSlot(
+                slotIndex = idx,
+                name = names.getOrNull(idx),
+                msb = null,
+                lsb = null,
+                pc = idx % 128
+            )
+        }
     }
 
     private fun extractInternalNames(context: Context, uri: Uri): List<String> {
