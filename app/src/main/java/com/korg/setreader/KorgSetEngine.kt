@@ -14,21 +14,17 @@ enum class KorgCategory(val label: String, val folderPrefix: String, val ext: St
 
 data class KorgBankItem(
     val category: KorgCategory,
-    val bankName: String,     // Contoh: USER01, FAVORITE01
-    val fileName: String,     // Nama file di dalam .SET
+    val bankName: String,
+    val fileName: String,
     val uri: Uri,
     val sizeBytes: Long,
-    val detectedNames: List<String> // Nama-nama internal (Style/Sound/Pad) yang terbaca
+    val detectedNames: List<String>
 )
 
 object KorgSetEngine {
-
-    /**
-     * Memindai folder .SET utama yang dipilih user
-     */
     fun scanSetFolder(context: Context, rootUri: Uri): Map<KorgCategory, List<KorgBankItem>> {
         val result = mutableMapOf<KorgCategory, MutableList<KorgBankItem>>()
-        KorgCategory.values().forEach { result[it] = mutableListOf() }
+        KorgCategory.entries.forEach { result[it] = mutableListOf() }
 
         val rootDir = DocumentFile.fromTreeUri(context, rootUri) ?: return result
 
@@ -36,7 +32,7 @@ object KorgSetEngine {
             if (!subFolder.isDirectory) continue
             val folderName = subFolder.name?.uppercase() ?: continue
 
-            val category = KorgCategory.values().find { folderName.startsWith(it.folderPrefix) }
+            val category = KorgCategory.entries.find { folderName.startsWith(it.folderPrefix) }
                 ?: continue
 
             for (file in subFolder.listFiles()) {
@@ -58,10 +54,6 @@ object KorgSetEngine {
         return result
     }
 
-    /**
-     * Ekstraksi awal string nama (ASCII yang terbaca) dari file biner Korg (.STY, .PCG, .PRF, .PAD)
-     * Sebagai pondasi awal sebelum masuk ke parsing offset MSB/LSB/PC yang spesifik.
-     */
     private fun extractInternalNames(context: Context, uri: Uri): List<String> {
         val names = mutableListOf<String>()
         try {
@@ -75,7 +67,6 @@ object KorgSetEngine {
                     } else {
                         if (sb.length >= 4) {
                             val word = sb.toString().trim()
-                            // Filter kata sampah/header sistem Korg
                             if (word.any { it.isLetter() } && !word.startsWith("KORF")) {
                                 names.add(word)
                             }
@@ -87,6 +78,6 @@ object KorgSetEngine {
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return names.distinct().take(100) // Batasi agar RAM HP tetap ringan
+        return names.distinct().take(100)
     }
 }
