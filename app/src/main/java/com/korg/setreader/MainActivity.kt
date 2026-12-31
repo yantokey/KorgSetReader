@@ -251,14 +251,4 @@ fun KorgSetReaderApp() {
     var setContent: Map<KorgCategory, List<KorgBankItem>> by remember { mutableStateOf(emptyMap()) }
     var selectedTab: Int by remember { mutableIntStateOf(0) }
     var expandedBankKey: String? by remember { mutableStateOf(null) }
-    var searchQuery: String by remember { mutableStateOf("") }
-    var onlyEmptyNames: Boolean by remember { mutableStateOf(false) }
-    var recentUris: List<String> by remember { mutableStateOf(emptyList()) }
-
-    val categories = KorgCategory.entries
-
-    fun scanUri(uri: Uri) {
-        val label = uri.lastPathSegment?.substringAfterLast("/") ?: "Folder .SET"
-        selectedFolderName = label
-        isLoading = true
-        
+    var
